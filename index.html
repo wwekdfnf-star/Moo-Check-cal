@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>หมูเช็กแคล - คำนวณ BMI &amp; TDEE</title>
+
+  <!-- ฟอนต์ไทยสุดน่ารัก Mali -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Mali:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            piggy: {
+              main: '#FF6B9D',
+              dark: '#D94378',
+              light: '#FFD1E0',
+              soft: '#FFE6EE',
+              bg: '#FFF6F9',
+              text: '#5A3A47'
+            }
+          },
+          fontFamily: {
+            mali: ['"Mali"', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Mali', sans-serif;
+      background-color: #FFF6F9;
+      background-image:
+        radial-gradient(#FFD1E0 1.2px, transparent 1.2px),
+        radial-gradient(#FFE6EE 1.2px, #FFF6F9 1.2px);
+      background-size: 32px 32px;
+      background-position: 0 0, 16px 16px;
+      color: #5A3A47;
+    }
+
+    .piggy-input:focus {
+      outline: none;
+      border-color: #FF6B9D;
+      box-shadow: 0 0 0 4px rgba(255, 107, 157, 0.18);
+    }
+
+    /* เอฟเฟกต์น้องหมูลอยเบาๆ */
+    @keyframes floatSoft {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float {
+      animation: floatSoft 3s ease-in-out infinite;
+    }
+
+    /* เอฟเฟกต์น้องหมูผอมตัวสั่น */
+    @keyframes shiverSoft {
+      0%, 100% { transform: translateX(0px); }
+      25% { transform: translateX(-2px); }
+      75% { transform: translateX(2px); }
+    }
+    .animate-shiver {
+      animation: shiverSoft 0.6s ease-in-out infinite;
+    }
+
+    /* เอฟเฟกต์เปลวไฟข้างหลังน้องหมูอ้วน */
+    @keyframes fireFlicker {
+      0%, 100% { transform: scale(1) translateY(0); opacity: 0.95; }
+      50% { transform: scale(1.06) translateY(-4px); opacity: 1; }
+    }
+    .animate-fire {
+      transform-origin: center bottom;
+      animation: fireFlicker 0.8s ease-in-out infinite;
+    }
+
+    /* กล่องข้อความแจ้งเตือนเด้งเบาๆ */
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop {
+      animation: popIn 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen py-6 px-3 sm:px-6 lg:px-8 flex items-center justify-center">
+  <div class="w-full max-w-6xl mx-auto">
+    <!-- ส่วนหัวแอป -->
+    <header class="text-center mb-6 sm:mb-8">
+      <div class="inline-flex items-center gap-2 bg-white px-5 py-2 rounded-full border-2 border-piggy-light shadow-sm mb-3">
+        <span class="text-xl">🐷</span>
+        <span class="text-sm sm:text-base font-bold text-piggy-main tracking-wide">Moo Check Cal • หมูเช็กแคล</span>
+      </div>
+      <h1 class="text-2xl sm:text-4xl font-bold text-piggy-dark drop-shadow-sm">
+        คำนวณ BMI, BMR &amp; TDEE สุดคิ้วท์
+      </h1>
+      <p class="text-xs sm:text-sm text-piggy-text/80 mt-2 max-w-xl mx-auto">
+        เช็กพลังงานที่ร่างกายต้องการต่อวัน พร้อมน้องหมูคู่ใจและฟีเจอร์ <strong>วัดป่ะล่ะ</strong> แปลงหน่วยพลังงานฟิสิกส์ (kJ / MJ)
+      </p>
+    </header>
+
+    <!-- กริดหลัก: ซ้ายแสดงผล / ขวากรอกข้อมูล -->
+    <main class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <!-- ฝั่งซ้าย: แสดงน้องหมู ค่า BMR, TDEE และการ์ดสรุปวัดป่ะล่ะ -->
+      <section class="lg:col-span-6 bg-white/95 backdrop-blur rounded-3xl p-5 sm:p-7 border-2 border-piggy-light shadow-xl relative overflow-hidden">
+        <!-- ของตกแต่งพื้นหลัง -->
+        <div class="absolute -top-10 -left-10 w-36 h-36 bg-piggy-soft rounded-full opacity-70 pointer-events-none"></div>
+        <div class="absolute -bottom-12 -right-12 w-40 h-40 bg-piggy-light/50 rounded-full opacity-70 pointer-events-none"></div>
+
+        <!-- โซนน้องหมู + กล่องความคิด -->
+        <div class="relative z-10 flex flex-col items-center text-center mb-5">
+          <!-- Thought Bubble -->
+          <div id="pigThought" class="mb-3 px-4 py-2 rounded-2xl bg-piggy-soft border-2 border-piggy-light text-piggy-dark font-bold text-sm sm:text-base shadow-sm max-w-xs">
+            กรอกข้อมูลด้านขวาแล้วกด Lesko เลย! 🐽
+          </div>
+
+          <!-- SVG น้องหมู -->
+          <div id="pigContainer" class="w-44 h-44 sm:w-52 sm:h-52 flex items-center justify-center"></div>
+
+          <!-- ป้ายแสดงค่า BMI -->
+          <div id="bmiBadge" class="mt-2 inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-piggy-bg border-2 border-piggy-light text-xs sm:text-sm font-bold text-piggy-dark">
+            BMI: <span id="bmiValue">-</span> • <span id="bmiStatus">รอคำนวณ</span>
+          </div>
+        </div>
+
+        <!-- การ์ดแสดงค่า BMR และ TDEE -->
+        <div class="relative z-10 grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
+          <!-- BMR Card -->
+          <div class="bg-gradient-to-br from-pink-50 to-white rounded-2xl p-4 border-2 border-piggy-light text-center shadow-sm">
+            <div class="text-xs sm:text-sm font-bold text-piggy-main uppercase tracking-wider mb-1">
+              🔥 ค่า BMR (พลังงานพื้นฐาน)
+            </div>
+            <div id="bmrValue" class="text-2xl sm:text-3xl font-bold text-piggy-dark">
+              -
+            </div>
+            <div class="text-xs text-piggy-text/70 mt-1">kcal/วัน (ทศนิยม 2 ตำแหน่ง)</div>
+          </div>
+
+          <!-- TDEE Card -->
+          <div class="bg-gradient-to-br from-piggy-soft to-white rounded-2xl p-4 border-2 border-piggy-main/40 text-center shadow-sm">
+            <div class="text-xs sm:text-sm font-bold text-piggy-dark uppercase tracking-wider mb-1">
+              ⚡ ค่า TDEE (พลังงานที่ใช้จริง)
+            </div>
+            <div id="tdeeValue" class="text-2xl sm:text-3xl font-bold text-piggy-main">
+              -
+            </div>
+            <div class="text-xs text-piggy-text/70 mt-1">kcal/วัน (จำนวนเต็ม)</div>
+          </div>
+        </div>
+
+        <!-- การ์ดสรุปฟีเจอร์ใหม่: วัดป่ะล่ะ (แปลงหน่วยฟิสิกส์ & โหมดประหยัดพลังงาน) -->
+        <div id="watpalaCard" class="relative z-10 bg-gradient-to-br from-white via-pink-50/70 to-piggy-soft/60 rounded-2xl p-4 border-2 border-piggy-main/30 shadow-sm mb-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2 font-bold text-piggy-dark text-sm sm:text-base">
+              <span>⚡</span> วัดป่ะล่ะ • พลังงานฟิสิกส์ &amp; โหมดร่างกาย
+            </div>
+            <span id="powerModeBadge" class="px-3 py-1 rounded-full text-xs font-bold bg-piggy-soft text-piggy-dark border border-piggy-light">
+              รอคำนวณ TDEE
+            </span>
+          </div>
+
+          <!-- แสดงค่าพลังงานหน่วย kJ และ MJ (MT) -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+            <div class="bg-white/90 rounded-xl p-3 border border-piggy-light text-center">
+              <div class="text-xs font-bold text-piggy-main mb-0.5">พลังงาน (kJ/วัน)</div>
+              <div id="energyKJ" class="text-xl sm:text-2xl font-bold text-piggy-dark">-</div>
+              <div class="text-[11px] text-piggy-text/60">1 kcal = 4.184 kJ</div>
+            </div>
+            <div class="bg-white/90 rounded-xl p-3 border border-piggy-light text-center">
+              <div class="text-xs font-bold text-piggy-main mb-0.5">พลังงาน (MJ / MT)</div>
+              <div id="energyMJ" class="text-xl sm:text-2xl font-bold text-piggy-main">-</div>
+              <div class="text-[11px] text-piggy-text/60">เมกะจูลต่อวัน (MJ/วัน)</div>
+            </div>
+          </div>
+
+          <!-- ผลการประเมินโหมดประหยัดพลังงาน -->
+          <div class="bg-white/80 rounded-xl p-3 border border-dashed border-piggy-light text-xs sm:text-sm text-piggy-text leading-relaxed">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="font-bold text-piggy-dark" id="powerModeTitle">🔋 โหมดร่างกายวันนี้: ยังไม่ประเมิน</span>
+              <span id="powerScoreText" class="text-xs font-bold text-piggy-main"></span>
+            </div>
+            <p id="powerModeDesc" class="text-xs text-piggy-text/80">
+              กรอกระดับความล้า (1–5) และชั่วโมงการนอนด้านขวา แล้วกดปุ่ม <strong>Lesko</strong> หรือเลื่อนปรับค่าเพื่อดูโหมดประหยัดพลังงานได้ทันทีจ้า
+            </p>
+          </div>
+        </div>
+
+        <!-- คำอธิบายเพิ่มเติมสำหรับผู้ใหญ่ 18 ปีขึ้นไป -->
+        <div class="relative z-10 bg-piggy-bg rounded-2xl p-4 border border-piggy-light text-xs sm:text-sm text-piggy-text/90 leading-relaxed">
+          <div class="font-bold text-piggy-dark mb-1">💡 คำอธิบายผลลัพธ์ (สำหรับผู้ใหญ่อายุ 18 ปีขึ้นไป)</div>
+          <p id="descText">
+            สูตรนี้ใช้การคำนวณ <strong>Mifflin-St Jeor</strong> และเกณฑ์ BMI สำหรับผู้ใหญ่ที่มีอายุ <strong>18 ปีขึ้นไป</strong> เพื่อประเมินพลังงานที่ร่างกายต้องการในแต่ละวันได้อย่างเหมาะสมครับ
+          </p>
+        </div>
+      </section>
+
+      <!-- ฝั่งขวา: ฟอร์มกรอกข้อมูล -->
+      <section class="lg:col-span-6 bg-white/95 backdrop-blur rounded-3xl p-5 sm:p-7 border-2 border-piggy-light shadow-xl">
+        <div class="flex items-center justify-between gap-2 mb-5">
+          <h2 class="text-lg sm:text-xl font-bold text-piggy-dark flex items-center gap-2">
+            <span>📝</span> กรอกข้อมูลของน้องหมู
+          </h2>
+          <button
+            type="button"
+            id="resetBtn"
+            class="px-3 py-1.5 rounded-xl text-xs font-bold bg-piggy-soft hover:bg-piggy-light text-piggy-dark transition cursor-pointer"
+          >
+            ล้างค่า
+          </button>
+        </div>
+
+        <!-- กล่องแจ้งเตือนเมื่อกรอกไม่ครบ/ไม่ถูกต้อง/อายุต่ำกว่า 18 -->
+        <div
+          id="errorBox"
+          class="hidden animate-pop mb-4 p-4 rounded-2xl bg-rose-50 border-2 border-rose-300 text-rose-700 text-sm font-bold flex items-start gap-2.5"
+        >
+          <span class="text-lg">⚠️</span>
+          <div>
+            <div id="errorTitle">เขียนไม่ถูกจ้า เขียนใหม่เนาะ</div>
+            <div id="errorDetail" class="text-xs font-normal text-rose-600 mt-0.5"></div>
+          </div>
+        </div>
+
+        <form id="calcForm" class="space-y-4" novalidate>
+          <!-- น้ำหนัก & ส่วนสูง -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="weight" class="block text-sm font-bold text-piggy-dark mb-1.5">
+                ⚖️ น้ำหนัก (kg)
+              </label>
+              <input
+                type="number"
+                id="weight"
+                step="0.1"
+                min="1"
+                placeholder="เช่น 60"
+                class="piggy-input w-full px-4 py-3 rounded-2xl border-2 border-piggy-light bg-piggy-bg text-piggy-text font-semibold text-sm sm:text-base"
+              />
+            </div>
+
+            <div>
+              <label for="height" class="block text-sm font-bold text-piggy-dark mb-1.5">
+                📏 ส่วนสูง (cm)
+              </label>
+              <input
+                type="number"
+                id="height"
+                step="0.1"
+                min="1"
+                placeholder="เช่น 165"
+                class="piggy-input w-full px-4 py-3 rounded-2xl border-2 border-piggy-light bg-piggy-bg text-piggy-text font-semibold text-sm sm:text-base"
+              />
+            </div>
+          </div>
+
+          <!-- อายุ & เพศ -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="age" class="block text-sm font-bold text-piggy-dark mb-1.5">
+                🎂 อายุ (ปี)
+              </label>
+              <input
+                type="number"
+                id="age"
+                step="1"
+                min="1"
+                placeholder="18 ปีขึ้นไป"
+                class="piggy-input w-full px-4 py-3 rounded-2xl border-2 border-piggy-light bg-piggy-bg text-piggy-text font-semibold text-sm sm:text-base"
+              />
+            </div>
+
+            <div>
+              <label class="block text-sm font-bold text-piggy-dark mb-1.5">
+                ⚧️ เพศ (สำหรับสูตรคำนวณ)
+              </label>
+              <div class="grid grid-cols-2 gap-2">
+                <label class="cursor-pointer">
+                  <input type="radio" name="gender" value="female" class="peer sr-only" checked />
+                  <div class="py-3 text-center rounded-2xl border-2 border-piggy-light bg-piggy-bg font-bold text-sm text-piggy-text peer-checked:bg-piggy-main peer-checked:text-white peer-checked:border-piggy-main transition">
+                    👧 หญิง
+                  </div>
+                </label>
+                <label class="cursor-pointer">
+                  <input type="radio" name="gender" value="male" class="peer sr-only" />
+                  <div class="py-3 text-center rounded-2xl border-2 border-piggy-light bg-piggy-bg font-bold text-sm text-piggy-text peer-checked:bg-piggy-main peer-checked:text-white peer-checked:border-piggy-main transition">
+                    👦 ชาย
+                  </div>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <!-- เลือกระดับกิจกรรม 5 ระดับ -->
+          <div>
+            <label for="activity" class="block text-sm font-bold text-piggy-dark mb-1.5">
+              🏃 ระดับกิจกรรม (5 ระดับ)
+            </label>
+            <select
+              id="activity"
+              class="piggy-input w-full px-4 py-3 rounded-2xl border-2 border-piggy-light bg-piggy-bg text-piggy-text font-semibold text-sm sm:text-base cursor-pointer"
+            >
+              <option value="1.2">1. ไม่ออกกำลังกายเลย / นั่งทำงานเป็นหลัก (×1.2)</option>
+              <option value="1.375">2. ออกกำลังกายเบาๆ 1–3 วัน/สัปดาห์ (×1.375)</option>
+              <option value="1.55" selected>3. ออกกำลังกายปานกลาง 3–5 วัน/สัปดาห์ (×1.55)</option>
+              <option value="1.725">4. ออกกำลังกายหนัก 6–7 วัน/สัปดาห์ (×1.725)</option>
+              <option value="1.9">5. ออกกำลังกายหนักมาก / ทำงานใช้แรงทุกวัน (×1.9)</option>
+            </select>
+          </div>
+
+          <!-- ส่วนฟีเจอร์ใหม่: วัดป่ะล่ะ (ความล้า 1-5 & ชั่วโมงการนอน) -->
+          <div class="bg-piggy-bg rounded-2xl p-4 border-2 border-dashed border-piggy-main/40 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-bold text-piggy-dark flex items-center gap-1.5">
+                <span>🧪</span> วัดป่ะล่ะ (ข้อมูลเสริมประเมินโหมดพลังงาน)
+              </span>
+              <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-piggy-light text-piggy-dark">บันทึกอัตโนมัติ</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <!-- แถบเลือกระดับความล้าของร่างกาย 1-5 -->
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label for="fatigue" class="text-xs sm:text-sm font-bold text-piggy-dark">
+                    😫 ระดับความล้า (1–5)
+                  </label>
+                  <span id="fatigueDisplay" class="text-xs font-bold text-white bg-piggy-main px-2.5 py-0.5 rounded-full">
+                    ระดับ 3
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  id="fatigue"
+                  min="1"
+                  max="5"
+                  step="1"
+                  value="3"
+                  class="w-full accent-pink-500 cursor-pointer"
+                />
+                <div class="flex justify-between text-[10px] text-piggy-text/70 mt-0.5">
+                  <span>1 สดชื่นมาก</span>
+                  <span>3 ปานกลาง</span>
+                  <span>5 ล้าสุดๆ</span>
+                </div>
+              </div>
+
+              <!-- ช่องกรอกชั่วโมงการหลับ -->
+              <div>
+                <label for="sleepHours" class="block text-xs sm:text-sm font-bold text-piggy-dark mb-1">
+                  😴 ชั่วโมงการหลับ (ชม./คืน)
+                </label>
+                <input
+                  type="number"
+                  id="sleepHours"
+                  step="0.5"
+                  min="0"
+                  max="24"
+                  value="7"
+                  placeholder="เช่น 7.5"
+                  class="piggy-input w-full px-3.5 py-2.5 rounded-xl border-2 border-piggy-light bg-white text-piggy-text font-semibold text-sm sm:text-base"
+                />
+              </div>
+            </div>
+          </div>
+
+          <!-- ปุ่มคำนวณ Lesko -->
+          <button
+            type="submit"
+            class="w-full py-4 rounded-2xl bg-gradient-to-r from-piggy-main to-pink-400 hover:from-piggy-dark hover:to-piggy-main text-white font-bold text-lg sm:text-xl shadow-lg shadow-pink-300/60 active:scale-[0.98] transition cursor-pointer flex items-center justify-center gap-2"
+          >
+            <span>🚀</span> Lesko! คำนวณเลย
+          </button>
+
+          <!-- สรุปสูตรที่ใช้ -->
+          <div class="text-[11px] sm:text-xs text-piggy-text/70 bg-pink-50/70 rounded-xl p-3 border border-piggy-light space-y-1">
+            <div><strong>BMI</strong> = น้ำหนัก (kg) ÷ (ส่วนสูง (m))²</div>
+            <div><strong>BMR (Mifflin-St Jeor)</strong> = (10 × กก.) + (6.25 × ซม.) − (5 × อายุ) + (ชาย +5 / หญิง −161)</div>
+            <div><strong>TDEE</strong> = BMR × ตัวคูณระดับกิจกรรม • <strong>ฟิสิกส์:</strong> 1 kcal = 4.184 kJ</div>
+          </div>
+        </form>
+      </section>
+    </main>
+
+    <footer class="text-center text-xs text-piggy-text/60 mt-8">
+      สร้างด้วย ❤️ โทนชมพูสุดน่ารัก • หมูเช็กแคล &amp; วัดป่ะล่ะ (รองรับมือถือ, iPad และ GitHub Pages)
+    </footer>
+  </div>
+
+  <script>
+    // อ้างอิง Element หลัก
+    const calcForm = document.getElementById('calcForm');
+    const resetBtn = document.getElementById('resetBtn');
+    const weightInput = document.getElementById('weight');
+    const heightInput = document.getElementById('height');
+    const ageInput = document.getElementById('age');
+    const activityInput = document.getElementById('activity');
+
+    const errorBox = document.getElementById('errorBox');
+    const errorTitle = document.getElementById('errorTitle');
+    const errorDetail = document.getElementById('errorDetail');
+
+    const pigContainer = document.getElementById('pigContainer');
+    const pigThought = document.getElementById('pigThought');
+    const bmiValue = document.getElementById('bmiValue');
+    const bmiStatus = document.getElementById('bmiStatus');
+    const bmrValue = document.getElementById('bmrValue');
+    const tdeeValue = document.getElementById('tdeeValue');
+    const descText = document.getElementById('descText');
+
+    // อ้างอิง Element ของฟีเจอร์ใหม่ "วัดป่ะล่ะ"
+    const fatigueInput = document.getElementById('fatigue');
+    const fatigueDisplay = document.getElementById('fatigueDisplay');
+    const sleepHoursInput = document.getElementById('sleepHours');
+    const energyKJEl = document.getElementById('energyKJ');
+    const energyMJEl = document.getElementById('energyMJ');
+    const powerModeBadge = document.getElementById('powerModeBadge');
+    const powerModeTitle = document.getElementById('powerModeTitle');
+    const powerModeDesc = document.getElementById('powerModeDesc');
+    const powerScoreText = document.getElementById('powerScoreText');
+
+    const STORAGE_KEY = 'mooCheckCal_watpala_v1';
+    let lastValidTDEE = null;
+
+    // ฟังก์ชันวาด SVG น้องหมูแต่ละอารมณ์
+    function getPigSVG(mode) {
+      if (mode === 'fat') {
+        // หมูตัวอ้วนกลม + เอฟเฟกต์พ่นไฟข้างหลัง
+        return `
+          <svg viewBox="0 0 220 220" class="w-full h-full animate-float" aria-label="หมูอ้วนพ่นไฟ">
+            <!-- เปลวไฟข้างหลัง -->
+            <g class="animate-fire">
+              <path d="M110 18 C85 55, 42 75, 48 130 C52 175, 82 198, 110 198 C138 198, 168 175, 172 130 C178 75, 135 55, 110 18 Z" fill="#FF6B2B" />
+              <path d="M110 42 C92 72, 62 88, 66 132 C69 164, 90 186, 110 186 C130 186, 151 164, 154 132 C158 88, 128 72, 110 42 Z" fill="#FFB020" />
+              <path d="M110 72 C98 96, 82 110, 84 138 C86 160, 98 176, 110 176 C122 176, 134 160, 136 138 C138 110, 122 96, 110 72 Z" fill="#FFF066" />
+            </g>
+            <!-- หูหมู -->
+            <path d="M62 82 Q48 56 80 68 Z" fill="#FF85B3" stroke="#D94378" stroke-width="3" />
+            <path d="M158 82 Q172 56 140 68 Z" fill="#FF85B3" stroke="#D94378" stroke-width="3" />
+            <!-- ตัวหมูอ้วนกลม -->
+            <ellipse cx="110" cy="134" rx="68" ry="56" fill="#FFB3CE" stroke="#D94378" stroke-width="3.5" />
+            <!-- แก้มแดง -->
+            <ellipse cx="72" cy="128" rx="11" ry="7" fill="#FF6B9D" opacity="0.6" />
+            <ellipse cx="148" cy="128" rx="11" ry="7" fill="#FF6B9D" opacity="0.6" />
+            <!-- ตาอารมณ์ดี (ยิ้มโค้ง) -->
+            <path d="M76 112 Q84 102 92 112" fill="none" stroke="#5A3A47" stroke-width="4" stroke-linecap="round" />
+            <path d="M128 112 Q136 102 144 112" fill="none" stroke="#5A3A47" stroke-width="4" stroke-linecap="round" />
+            <!-- จมูกหมู -->
+            <ellipse cx="110" cy="134" rx="22" ry="15" fill="#FF85B3" stroke="#D94378" stroke-width="3" />
+            <circle cx="102" cy="134" r="3.5" fill="#5A3A47" />
+            <circle cx="118" cy="134" r="3.5" fill="#5A3A47" />
+            <!-- รอยยิ้มกว้าง -->
+            <path d="M98 156 Q110 166 122 156" fill="none" stroke="#5A3A47" stroke-width="3.5" stroke-linecap="round" />
+            <!-- เท้าเล็กๆ -->
+            <ellipse cx="82" cy="186" rx="12" ry="7" fill="#FF85B3" stroke="#D94378" stroke-width="2.5" />
+            <ellipse cx="138" cy="186" rx="12" ry="7" fill="#FF85B3" stroke="#D94378" stroke-width="2.5" />
+          </svg>
+        `;
+      }
+
+      if (mode === 'normal') {
+        // หมูตัวพอดีๆ น่ารัก สดใส
+        return `
+          <svg viewBox="0 0 220 220" class="w-full h-full animate-float" aria-label="หมูสุขภาพดี">
+            <!-- ประกายวิ้งๆ -->
+            <path d="M44 56 L48 44 L52 56 L64 60 L52 64 L48 76 L44 64 L32 60 Z" fill="#FFB020" />
+            <path d="M170 48 L173 39 L176 48 L185 51 L176 54 L173 63 L170 54 L161 51 Z" fill="#FF6B9D" />
+            <!-- หูหมู -->
+            <path d="M72 78 Q60 52 88 64 Z" fill="#FF99BE" stroke="#D94378" stroke-width="3" />
+            <path d="M148 78 Q160 52 132 64 Z" fill="#FF99BE" stroke="#D94378" stroke-width="3" />
+            <!-- ตัวหมูขนาดพอดี -->
+            <circle cx="110" cy="126" r="52" fill="#FFC2D8" stroke="#D94378" stroke-width="3.5" />
+            <!-- แก้มชมพู -->
+            <ellipse cx="80" cy="128" rx="9" ry="5.5" fill="#FF6B9D" opacity="0.55" />
+            <ellipse cx="140" cy="128" rx="9" ry="5.5" fill="#FF6B9D" opacity="0.55" />
+            <!-- ตากลมใส -->
+            <circle cx="90" cy="112" r="5.5" fill="#5A3A47" />
+            <circle cx="88" cy="110" r="2" fill="#FFFFFF" />
+            <circle cx="130" cy="112" r="5.5" fill="#5A3A47" />
+            <circle cx="128" cy="110" r="2" fill="#FFFFFF" />
+            <!-- จมูกหมู -->
+            <ellipse cx="110" cy="130" rx="18" ry="12" fill="#FF85B3" stroke="#D94378" stroke-width="2.8" />
+            <circle cx="104" cy="130" r="3" fill="#5A3A47" />
+            <circle cx="116" cy="130" r="3" fill="#5A3A47" />
+            <!-- รอยยิ้ม -->
+            <path d="M100 148 Q110 156 120 148" fill="none" stroke="#5A3A47" stroke-width="3" stroke-linecap="round" />
+            <!-- เท้า -->
+            <ellipse cx="90" cy="176" rx="10" ry="6" fill="#FF99BE" stroke="#D94378" stroke-width="2.5" />
+            <ellipse cx="130" cy="176" rx="10" ry="6" fill="#FF99BE" stroke="#D94378" stroke-width="2.5" />
+          </svg>
+        `;
+      }
+
+      if (mode === 'thin') {
+        // หมูผอมมากๆ หน้าซีด ตัวสั่นเบาๆ
+        return `
+          <svg viewBox="0 0 220 220" class="w-full h-full animate-shiver" aria-label="หมูผอมหน้าซีด">
+            <!-- หูหมูตกๆ -->
+            <path d="M84 72 Q68 62 86 58 Z" fill="#F2DCE2" stroke="#9E828B" stroke-width="2.5" />
+            <path d="M136 72 Q152 62 134 58 Z" fill="#F2DCE2" stroke="#9E828B" stroke-width="2.5" />
+            <!-- ตัวหมูผอมมาก สีซีด -->
+            <ellipse cx="110" cy="128" rx="32" ry="52" fill="#F9EEF1" stroke="#9E828B" stroke-width="3" />
+            <!-- เส้นเงาหน้าซีด -->
+            <line x1="88" y1="90" x2="88" y2="106" stroke="#B6C4D4" stroke-width="2.5" stroke-linecap="round" />
+            <line x1="95" y1="86" x2="95" y2="104" stroke="#B6C4D4" stroke-width="2.5" stroke-linecap="round" />
+            <line x1="132" y1="90" x2="132" y2="106" stroke="#B6C4D4" stroke-width="2.5" stroke-linecap="round" />
+            <!-- ตาเหนื่อยๆ -->
+            <circle cx="96" cy="116" r="4" fill="#6D5C62" />
+            <circle cx="124" cy="116" r="4" fill="#6D5C62" />
+            <path d="M90 124 Q96 127 102 124" fill="none" stroke="#9E828B" stroke-width="1.5" />
+            <path d="M118 124 Q124 127 130 124" fill="none" stroke="#9E828B" stroke-width="1.5" />
+            <!-- จมูกซีด -->
+            <ellipse cx="110" cy="134" rx="13" ry="9" fill="#EBD0D8" stroke="#9E828B" stroke-width="2.5" />
+            <circle cx="105" cy="134" r="2.2" fill="#6D5C62" />
+            <circle cx="115" cy="134" r="2.2" fill="#6D5C62" />
+            <!-- ปากเศร้า -->
+            <path d="M102 154 Q110 147 118 154" fill="none" stroke="#6D5C62" stroke-width="2.5" stroke-linecap="round" />
+            <!-- ขาผอมๆ -->
+            <line x1="100" y1="176" x2="96" y2="192" stroke="#9E828B" stroke-width="4" stroke-linecap="round" />
+            <line x1="120" y1="176" x2="124" y2="192" stroke="#9E828B" stroke-width="4" stroke-linecap="round" />
+          </svg>
+        `;
+      }
+
+      // สถานะเริ่มต้น (idle)
+      return `
+        <svg viewBox="0 0 220 220" class="w-full h-full animate-float" aria-label="หมูเช็กแคล">
+          <path d="M72 78 Q60 52 88 64 Z" fill="#FF99BE" stroke="#D94378" stroke-width="3" />
+          <path d="M148 78 Q160 52 132 64 Z" fill="#FF99BE" stroke="#D94378" stroke-width="3" />
+          <circle cx="110" cy="126" r="52" fill="#FFD1E0" stroke="#D94378" stroke-width="3.5" />
+          <ellipse cx="80" cy="128" rx="8" ry="5" fill="#FF6B9D" opacity="0.45" />
+          <ellipse cx="140" cy="128" rx="8" ry="5" fill="#FF6B9D" opacity="0.45" />
+          <circle cx="90" cy="114" r="5" fill="#5A3A47" />
+          <circle cx="130" cy="114" r="5" fill="#5A3A47" />
+          <ellipse cx="110" cy="130" rx="18" ry="12" fill="#FF99BE" stroke="#D94378" stroke-width="2.8" />
+          <circle cx="104" cy="130" r="3" fill="#5A3A47" />
+          <circle cx="116" cy="130" r="3" fill="#5A3A47" />
+          <path d="M102 148 Q110 153 118 148" fill="none" stroke="#5A3A47" stroke-width="3" stroke-linecap="round" />
+          <ellipse cx="90" cy="176" rx="10" ry="6" fill="#FF99BE" stroke="#D94378" stroke-width="2.5" />
+          <ellipse cx="130" cy="176" rx="10" ry="6" fill="#FF99BE" stroke="#D94378" stroke-width="2.5" />
+        </svg>
+      `;
+    }
+
+    function showError(detail) {
+      errorTitle.textContent = 'เขียนไม่ถูกจ้า เขียนใหม่เนาะ';
+      errorDetail.textContent = detail;
+      errorBox.classList.remove('hidden');
+    }
+
+    function hideError() {
+      errorBox.classList.add('hidden');
+    }
+
+    // ฟังก์ชันอัปเดตตัวเลขระดับความล้าที่แสดงบนป้าย
+    function updateFatigueLabel() {
+      const val = parseInt(fatigueInput.value, 10) || 3;
+      const labels = {
+        1: '1 (สดชื่น)',
+        2: '2 (สบายดี)',
+        3: '3 (ปานกลาง)',
+        4: '4 (เริ่มล้า)',
+        5: '5 (ล้าสุดๆ)'
+      };
+      fatigueDisplay.textContent = labels[val] || `ระดับ ${val}`;
+    }
+
+    // ฟังก์ชันคำนวณและแสดงผลฟีเจอร์ "วัดป่ะล่ะ"
+    function updateWatpala(tdee) {
+      if (!tdee || isNaN(tdee) || tdee <= 0) {
+        energyKJEl.textContent = '-';
+        energyMJEl.textContent = '-';
+        powerModeBadge.textContent = 'รอคำนวณ TDEE';
+        powerModeBadge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-piggy-soft text-piggy-dark border border-piggy-light';
+        powerModeTitle.textContent = '🔋 โหมดร่างกายวันนี้: ยังไม่ประเมิน';
+        powerModeDesc.innerHTML = 'กรอกระดับความล้า (1–5) และชั่วโมงการนอนด้านขวา แล้วกดปุ่ม <strong>Lesko</strong> เพื่อดูโหมดประหยัดพลังงานได้ทันทีจ้า';
+        powerScoreText.textContent = '';
+        return;
+      }
+
+      const fatigue = parseInt(fatigueInput.value, 10) || 3;
+      const sleepRaw = parseFloat(sleepHoursInput.value);
+      const sleep = (!isNaN(sleepRaw) && sleepRaw >= 0 && sleepRaw <= 24) ? sleepRaw : 7;
+
+      // แปลงหน่วยพลังงานฟิสิกส์: 1 kcal = 4.184 kJ
+      const kj = tdee * 4.184;
+      const mj = kj / 1000;
+
+      energyKJEl.textContent = kj.toLocaleString('en-US', {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1
+      });
+      energyMJEl.textContent = mj.toLocaleString('en-US', {
+        minimumFractionDigits: 3,
+        maximumFractionDigits: 3
+      });
+
+      // ประเมินโหมดประหยัดพลังงานจากชั่วโมงการนอน + ระดับความล้า
+      let readiness = 100;
+      if (sleep < 7) {
+        readiness -= (7 - sleep) * 14;
+      } else if (sleep > 10) {
+        readiness -= (sleep - 10) * 6;
+      }
+      readiness -= (fatigue - 1) * 12;
+      readiness = Math.max(5, Math.min(100, Math.round(readiness)));
+
+      powerScoreText.textContent = `ความพร้อม ${readiness}%`;
+
+      if (readiness < 45 || sleep < 5.5 || fatigue === 5) {
+        powerModeBadge.textContent = 'โหมดประหยัดพลังงาน (สูง)';
+        powerModeBadge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-300';
+        powerModeTitle.textContent = '🪫 โหมดร่างกาย: ประหยัดพลังงานสุดๆ';
+        powerModeDesc.textContent = `นอน ${sleep} ชม. และความล้าระดับ ${fatigue}/5 ร่างกายกำลังเซฟพลังงาน แนะนำลดงานหนัก พักสายตา และนอนชดเชยให้ครบ 7–8 ชม. นะจ๊ะ`;
+      } else if (readiness < 75) {
+        powerModeBadge.textContent = 'โหมดสมดุล (ปานกลาง)';
+        powerModeBadge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300';
+        powerModeTitle.textContent = '🔋 โหมดร่างกาย: สมดุลกำลังดี';
+        powerModeDesc.textContent = `นอน ${sleep} ชม. และความล้าระดับ ${fatigue}/5 ใช้พลังงาน ${kj.toFixed(0)} kJ ได้ตามปกติ แต่อย่าลืมดื่มน้ำและพักเบรกระหว่างวันนะ`;
+      } else {
+        powerModeBadge.textContent = 'โหมดเทอร์โบ (เต็มร้อย!)';
+        powerModeBadge.className = 'px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700 border border-emerald-300';
+        powerModeTitle.textContent = '⚡ โหมดร่างกาย: ฟิตเต็มพลัง พร้อมลุย!';
+        powerModeDesc.textContent = `นอน ${sleep} ชม. และความล้าระดับ ${fatigue}/5 พลังงาน ${mj.toFixed(3)} MJ พร้อมสุดๆ ลุยกิจกรรมและออกกำลังกายได้อย่างเต็มที่เลย!`;
+      }
+
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          fatigue,
+          sleep,
+          lastTDEE: tdee
+        }));
+      } catch (err) {}
+    }
+
+    function loadWatpalaStorage() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (!saved) return;
+        const data = JSON.parse(saved);
+        if (data.fatigue >= 1 && data.fatigue <= 5) {
+          fatigueInput.value = data.fatigue;
+        }
+        if (typeof data.sleep === 'number' && data.sleep >= 0 && data.sleep <= 24) {
+          sleepHoursInput.value = data.sleep;
+        }
+        if (typeof data.lastTDEE === 'number' && data.lastTDEE > 0) {
+          lastValidTDEE = data.lastTDEE;
+          updateWatpala(lastValidTDEE);
+        }
+      } catch (err) {}
+    }
+
+    fatigueInput.addEventListener('input', function () {
+      updateFatigueLabel();
+      if (lastValidTDEE) updateWatpala(lastValidTDEE);
+    });
+
+    sleepHoursInput.addEventListener('input', function () {
+      if (lastValidTDEE) updateWatpala(lastValidTDEE);
+    });
+
+    // เริ่มต้นน้องหมูและโหลดข้อมูลวัดป่ะล่ะ
+    pigContainer.innerHTML = getPigSVG('idle');
+    updateFatigueLabel();
+    loadWatpalaStorage();
+
+    function resetAll() {
+      calcForm.reset();
+      hideError();
+      pigContainer.innerHTML = getPigSVG('idle');
+      pigThought.textContent = 'กรอกข้อมูลด้านขวาแล้วกด Lesko เลย! 🐽';
+      bmiValue.textContent = '-';
+      bmiStatus.textContent = 'รอคำนวณ';
+      bmrValue.textContent = '-';
+      tdeeValue.textContent = '-';
+      descText.innerHTML = 'สูตรนี้ใช้การคำนวณ <strong>Mifflin-St Jeor</strong> และเกณฑ์ BMI สำหรับผู้ใหญ่ที่มีอายุ <strong>18 ปีขึ้นไป</strong> เพื่อประเมินพลังงานที่ร่างกายต้องการในแต่ละวันได้อย่างเหมาะสมครับ';
+      lastValidTDEE = null;
+      fatigueInput.value = 3;
+      sleepHoursInput.value = 7;
+      updateFatigueLabel();
+      updateWatpala(null);
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch (err) {}
+    }
+
+    resetBtn.addEventListener('click', resetAll);
+
+    // เมื่อกดปุ่ม Lesko เพื่อคำนวณ
+    calcForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      hideError();
+
+      const weight = parseFloat(weightInput.value);
+      const height = parseFloat(heightInput.value);
+      const age = parseFloat(ageInput.value);
+      const activity = parseFloat(activityInput.value);
+      const genderEl = document.querySelector('input[name="gender"]:checked');
+      const gender = genderEl ? genderEl.value : 'female';
+
+      // ตรวจสอบความครบถ้วนและความถูกต้อง
+      if (isNaN(weight) || isNaN(height) || isNaN(age) || weight <= 0 || height <= 0 || age <= 0) {
+        showError('กรุณากรอกน้ำหนัก ส่วนสูง และอายุให้ครบถ้วนและเป็นตัวเลขที่ถูกต้องนะครับ');
+        return;
+      }
+
+      // ตรวจสอบอายุต่ำกว่า 18 ปี
+      if (age < 18) {
+        showError('อายุต่ำกว่า 18 ปี ไม่เหมาะสมกับสูตรคำนวณสำหรับผู้ใหญ่นะครับ');
+        return;
+      }
+
+      // คำนวณ BMI = น้ำหนัก / (ส่วนสูง/100)^2
+      const heightM = height / 100;
+      const bmi = weight / (heightM * heightM);
+
+      // คำนวณ BMR ด้วยสูตร Mifflin-St Jeor
+      let bmr = (10 * weight) + (6.25 * height) - (5 * age);
+      bmr += (gender === 'male') ? 5 : -161;
+
+      // คำนวณ TDEE = BMR * ตัวคูณระดับกิจกรรม
+      const tdee = bmr * activity;
+
+      // แสดงผล BMR ทศนิยม 2 ตำแหน่ง และ TDEE เป็นจำนวนเต็ม
+      bmiValue.textContent = bmi.toFixed(1);
+      bmrValue.textContent = bmr.toLocaleString('en-US', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+      tdeeValue.textContent = Math.round(tdee).toLocaleString('en-US');
+
+      // อัปเดตฟีเจอร์ใหม่ "วัดป่ะล่ะ"
+      lastValidTDEE = tdee;
+      updateWatpala(tdee);
+
+      // เปลี่ยนร่างน้องหมูตามเกณฑ์ BMI ผู้ใหญ่
+      if (bmi >= 25) {
+        pigContainer.innerHTML = getPigSVG('fat');
+        pigThought.textContent = '🔥 อ้วนกลมอารมณ์ดี';
+        bmiStatus.textContent = 'อ้วน (น้ำหนักเกิน)';
+        descText.innerHTML = 'สำหรับผู้ใหญ่อายุ 18 ปีขึ้นไป ค่า BMI <strong>ตั้งแต่ 25.0 ขึ้นไป</strong> จัดอยู่ในเกณฑ์น้ำหนักเกิน/อ้วน แนะนำค่อยๆ ปรับการทานให้ต่ำกว่าค่า TDEE เล็กน้อยและขยับร่างกายสม่ำเสมอครับ';
+      } else if (bmi >= 18.5) {
+        pigContainer.innerHTML = getPigSVG('normal');
+        pigThought.textContent = '✨ ปกติจ้า ไม่อ้วน เย่';
+        bmiStatus.textContent = 'ปกติ (สมส่วน)';
+        descText.innerHTML = 'ยอดเยี่ยมเลย! ค่า BMI อยู่ในช่วง <strong>18.5 – 24.9</strong> ซึ่งเป็นเกณฑ์ปกติสำหรับผู้ใหญ่ 18 ปีขึ้นไป สามารถทานพลังงานใกล้เคียงค่า TDEE เพื่อรักษารูปร่างและสุขภาพที่ดีได้เลยครับ';
+      } else {
+        pigContainer.innerHTML = getPigSVG('thin');
+        pigThought.textContent = '🥶 ผอมมากๆ หน้าซีดเลย...';
+        bmiStatus.textContent = 'ผอม (น้ำหนักน้อย)';
+        descText.innerHTML = 'ค่า BMI <strong>ต่ำกว่า 18.5</strong> จัดอยู่ในเกณฑ์น้ำหนักน้อยสำหรับผู้ใหญ่ 18 ปีขึ้นไป แนะนำเพิ่มสารอาหารที่มีประโยชน์และทานให้มากกว่าค่า TDEE เล็กน้อยเพื่อเสริมสร้างกล้ามเนื้อครับ';
+      }
+    });
+  </script>
+</body>
+</html>
